@@ -16,6 +16,7 @@ function deduplicatePlaces(places: Place[]): Place[] {
 
 export default function Home() {
   const [selectedState, setSelectedState] = useState<string>("");
+  const [selectedCity, setSelectedCity] = useState<string>("");
   const [progress, setProgress] = useState<ScrapeProgress>({
     total: 0, completed: 0, currentCity: "", results: [], errors: [], status: "idle",
   });
@@ -24,9 +25,16 @@ export default function Home() {
   const abortRef = useRef(false);
 
   useEffect(() => {
-    if (!selectedState) return;
+    if (!selectedState) {
+      setCities([]);
+      setSelectedCity("");
+      setLoadingCities(false);
+      return;
+    }
+
     setLoadingCities(true);
     setCities([]);
+    setSelectedCity("");
     fetch(`/api/cities?state=${selectedState}`)
       .then((r) => r.json())
       .then((data) => setCities(data.cities ?? []))
@@ -38,16 +46,17 @@ export default function Home() {
     if (!selectedState) return;
     const stateData = STATES.find((s) => s.code === selectedState);
     if (!stateData) return;
+    const targetCities = selectedCity ? [selectedCity] : cities;
 
     abortRef.current = false;
-    setProgress({ total: cities.length, completed: 0, currentCity: "", results: [], errors: [], status: "running" });
+    setProgress({ total: targetCities.length, completed: 0, currentCity: "", results: [], errors: [], status: "running" });
 
     const allPlaces: Place[] = [];
     const errors: string[] = [];
 
-    for (let i = 0; i < cities.length; i++) {
+    for (let i = 0; i < targetCities.length; i++) {
       if (abortRef.current) break;
-      const city = cities[i];
+      const city = targetCities[i];
       setProgress((prev) => ({ ...prev, currentCity: city, completed: i }));
 
       try {
@@ -70,10 +79,10 @@ export default function Home() {
     }
 
     setProgress((prev) => ({
-      ...prev, completed: cities.length, currentCity: "", results: deduplicatePlaces(allPlaces), errors,
+      ...prev, completed: targetCities.length, currentCity: "", results: deduplicatePlaces(allPlaces), errors,
       status: abortRef.current ? "idle" : "done",
     }));
-  }, [selectedState, cities]);
+  }, [selectedState, selectedCity, cities]);
 
   const stopScrape = () => { abortRef.current = true; };
 
@@ -119,7 +128,7 @@ export default function Home() {
           </div>
           <select
             value={selectedState}
-            onChange={(e) => { setSelectedState(e.target.value); setProgress({ total: 0, completed: 0, currentCity: "", results: [], errors: [], status: "idle" }); }}
+            onChange={(e) => { setSelectedState(e.target.value); setSelectedCity(""); setProgress({ total: 0, completed: 0, currentCity: "", results: [], errors: [], status: "idle" }); }}
             disabled={isRunning}
             className="w-full bg-[#0a0a0f] border border-white/20 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
           >
@@ -142,6 +151,33 @@ export default function Home() {
         <div className="bg-white/5 border border-white/10 rounded-xl p-6 space-y-4">
           <div>
             <p className="text-xs font-semibold text-white/40 uppercase tracking-widest">Step 2</p>
+            <p className="text-base font-medium mt-0.5">Select a City (Optional)</p>
+          </div>
+          <select
+            value={selectedCity}
+            onChange={(e) => { setSelectedCity(e.target.value); setProgress({ total: 0, completed: 0, currentCity: "", results: [], errors: [], status: "idle" }); }}
+            disabled={!selectedState || isRunning || loadingCities || cities.length === 0}
+            className="w-full bg-[#0a0a0f] border border-white/20 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-amber-500 transition-colors disabled:opacity-50"
+          >
+            <option value="">— All cities (default) —</option>
+            {cities.map((city) => (
+              <option key={city} value={city}>{city}</option>
+            ))}
+          </select>
+          {selectedState && !loadingCities && cities.length > 0 && !isRunning && (
+            <p className="text-xs text-white/40">
+              {selectedCity
+                ? <>Will query only <span className="text-amber-400 font-medium">{selectedCity}</span> in <span className="text-amber-400 font-medium">{stateData?.name}</span></>
+                : <>No city selected — will query <span className="text-amber-400 font-medium">all {cities.length}</span> cities in <span className="text-amber-400 font-medium">{stateData?.name}</span></>
+              }
+            </p>
+          )}
+        </div>
+
+        {/* Step 3 */}
+        <div className="bg-white/5 border border-white/10 rounded-xl p-6 space-y-4">
+          <div>
+            <p className="text-xs font-semibold text-white/40 uppercase tracking-widest">Step 3</p>
             <p className="text-base font-medium mt-0.5">Run Scraper</p>
           </div>
           <div className="flex gap-3">
@@ -173,11 +209,11 @@ export default function Home() {
           )}
         </div>
 
-        {/* Step 3 */}
+        {/* Step 4 */}
         {isDone && progress.results.length > 0 && (
           <div className="bg-white/5 border border-white/10 rounded-xl p-6 space-y-4">
             <div>
-              <p className="text-xs font-semibold text-white/40 uppercase tracking-widest">Step 3</p>
+              <p className="text-xs font-semibold text-white/40 uppercase tracking-widest">Step 4</p>
               <p className="text-base font-medium mt-0.5">Download Results</p>
             </div>
             <div className="grid grid-cols-3 gap-3">
